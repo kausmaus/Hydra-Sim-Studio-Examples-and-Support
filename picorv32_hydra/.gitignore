@@ -1,0 +1,11 @@
+# firmware build (make)
+*.o
+firmware/firmware.elf
+firmware/firmware.bin
+firmware/firmware.map
+firmware/firmware.hex
+# Hydra simulation output (make clean-core)
+hydra.core/
+hydra.db
+hydra.db-*
+hydra_sim_console.txt
