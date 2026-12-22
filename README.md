@@ -27,6 +27,7 @@ Compatible with VS Code, Cursor, Anti-gravity ,VSCodium, Windsurf, and any edito
 - **Inline Signal Annotations** — Signal values and simulation time are annotated inline, next to their declaration lines.
 - **Live Waveform Viewer** — A canvas-based waveform panel opens in a new window, updating automatically as you step. Type a time into its time field to jump straight there.
 - **Simulation Windows** — A run that stops at `max_sim_cycles` continues one window at a time: stepping or jumping past its end simulates the next window.
+- **Record Range** — Record only the stretch you care about: `record_start` and `record_end` keep long runs small on disk. See [Recording part of a run](#recording-part-of-a-run-record_start-and-record_end).
 - **Frozen Waveform Comparison** — Re-running the simulation freezes the previous waveform panel in place so you can compare runs side by side.
 - **Legend Overlay** — A floating color legend stays pinned to the bottom of the viewport while simulation is active.
 - **AI RTL Assistant** — A chat panel that explains your design, generates Verilog, debugs your simulation and guides you through Hydra Sim Studio. It opens automatically whenever a Verilog file is already open.
@@ -120,6 +121,8 @@ hydra.node runs the design; **compiler keys** set how the sources are read, chec
 |---|---|---|---|
 | `max_sim_time` | number, or time with unit | Stop time (default `1000`). A plain number is in `time_unit`; `"100us"` carries its own unit. Resolved against `` `timescale ``; `0` means no limit. | `max_time`, `stop_time` |
 | `max_sim_cycles` | number | Halts after N cycles (default `5000`). A halt leaves a `hydra.core` to resume from. | `max_cycles` |
+| `record_start` | number, or time with unit | Records steps only from this time; nothing earlier exists (the run is then not recorded from time 0). A `start_time` before it is raised to it, with a warning. See [Recording part of a run](#recording-part-of-a-run-record_start-and-record_end). | `record_from` |
+| `record_end` | number, or time with unit | Records up to this time, and the simulation stops there. Needs `record_start`; alone it is ignored with a warning and the whole run is recorded. | `record_to` |
 | `max_delta_cycles` | number | Delta cycles allowed per time step before the run stops as a zero-delay loop. Default `1000`. | `max_delta` |
 | `two_state` | true / false | `true` simulates 2-state; `false` simulates 4-state when the add-on is available. | |
 | `logic4_path` | path | Ignored in VS Code, with a warning: Hydra loads the 4-state add-on itself when it is installed. | `logic4` |
@@ -131,8 +134,49 @@ hydra.node runs the design; **compiler keys** set how the sources are read, chec
 | `quiet` | true / false | Drops those messages. | |
 | `plusargs` | list | Values the design tests with `$test$plusargs` / `$value$plusargs`. `[vcd, seed=5]` makes `$test$plusargs("vcd")` true and lets `$value$plusargs("seed=%d", s)` read 5. | |
 
-Changing a source or included file, any compiler key, `two_state`, `gate_path`, `svinterp_path`
-or `plusargs` changes the design fingerprint, so an existing `hydra.core` is not resumed.
+Changing a source or included file, any compiler key, `two_state`, `gate_path`, `svinterp_path`,
+`plusargs`, `record_start` or `record_end` changes the design fingerprint, so an existing
+`hydra.core` is not resumed.
+
+### Recording part of a run (record_start and record_end)
+
+By default every step from time 0 is recorded in `hydra.core`, which can take a lot of disk
+space on a long run. To record only the part you want to look at, set a record range:
+
+```yaml
+time_unit: ns
+record_start: 93us      # record from here; nothing before it is recorded
+record_end: 124us       # stop recording, and the simulation, here
+max_sim_time: 0         # no other time limit
+max_sim_cycles: 250     # clock cycles per recorded window
+```
+
+The design is still simulated from time 0, so its state at `record_start` is correct. The
+waveform opens at `record_start` (or at `start_time`, if that is later), and you cannot step or
+seek to a time before `record_start`.
+
+| You set | What is recorded | Where the simulation stops |
+|---|---|---|
+| neither | everything from time 0 | `$finish` or `max_sim_time` |
+| `record_start` only | from `record_start` on | `$finish` or `max_sim_time` |
+| both | from `record_start` to `record_end` | `record_end`, if nothing stops it earlier |
+| `record_end` only | everything: `record_end` is ignored, with a warning | `$finish` or `max_sim_time` |
+
+- **Values:** a plain number is in `time_unit`; `"93us"` carries its own unit. A design without a
+  `` `timescale `` needs plain numbers.
+- **`max_sim_time` still applies.** Its default is `1000`, so raise it past the range, or set it to
+  `0`. If the simulation stops before `record_start`, nothing is recorded.
+- **`max_sim_cycles` counts only recorded cycles.** The first window starts at `record_start`;
+  stepping or seeking past a window simulates the next one, up to `record_end`.
+- **`start_time`** before `record_start` is raised to `record_start`, with a warning.
+- **`record_end`** must be later than `record_start`; otherwise it is ignored.
+- **Console output is not limited by the range:** `$display` text from before `record_start` is
+  still written to `hydra_sim_console.txt`.
+- **Changing either key** makes the next run start again from time 0.
+
+For a complete example, see `picorv32_hydra` in
+[Hydra-Sim-Studio-Examples-and-Support](https://github.com/kausmaus/Hydra-Sim-Studio-Examples-and-Support):
+it records 31 µs of a RISC-V firmware run.
 
 ### Compiler keys
 
@@ -288,6 +332,8 @@ start_time: 0
 time_unit: ns
 max_sim_time: 2us         # its own unit; a plain number would be in time_unit
 max_sim_cycles: 100000
+# record_start: 500ns     # record only from this time (default: from 0)
+# record_end: 1500ns      # ... up to this time, where the simulation stops; needs record_start
 max_delta_cycles: 2000
 two_state: false          # 4-state when the add-on is available
 log_file: sim.log
