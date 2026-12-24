@@ -1,0 +1,29 @@
+# Yosys script: picorv32.v -> netlist/picorv32_ice40.v, built from Lattice iCE40 cells.
+# "make synth" runs it, and copies the matching cell models to cells/ice40_cells.v.
+
+read_verilog picorv32.v
+
+# A small PicoRV32: compressed instructions, no multiplier, divider, interrupts, trace or
+# counters. The test program needs none of those, and the netlist is a third of the size.
+# A netlist has no parameters, so they are fixed here, and hydra.yaml defines SYNTH_TEST to
+# stop testbench.v setting them.
+chparam -set COMPRESSED_ISA 1 -set ENABLE_COUNTERS 0 -set CATCH_MISALIGN 0 picorv32_axi
+hierarchy -check -top picorv32_axi
+
+# Yosys 0.72 stops in its FSM extraction pass on this design ("Assert
+# `cell->hasPort(ID::Y)' failed"), and synth_ice40 has no option to skip the pass. This
+# marks every register as "not a state machine"; the pass would only re-encode them.
+proc
+setattr -set fsm_encoding "none" w:*
+
+# -device hx: map for the HX family, the one whose delays hydra.yaml selects (ICE40_HX)
+# -noflatten: keep the CPU's module hierarchy, so its signals are where the RTL has them
+synth_ice40 -device hx -noflatten -top picorv32_axi
+
+# Name each cell that drives a named signal after that signal
+rename -wire
+opt_clean -purge
+check -assert
+tee -q -o netlist/cells.txt stat
+
+write_verilog -noattr -noexpr netlist/picorv32_ice40.v

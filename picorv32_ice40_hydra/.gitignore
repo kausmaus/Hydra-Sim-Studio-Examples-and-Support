@@ -1,0 +1,9 @@
+# Written by Hydra
+hydra.core/
+hydra.db*
+hydra_sim_console.txt
+
+# Written by make synth
+netlist/synth.log
+
+.DS_Store

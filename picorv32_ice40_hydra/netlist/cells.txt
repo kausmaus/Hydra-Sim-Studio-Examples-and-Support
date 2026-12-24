@@ -1,0 +1,84 @@
+
+8. Printing statistics.
+
+=== $paramod$0a0805a467a394b96ee58a28e0ebdb06c51d206b\picorv32 ===
+
+        +----------Local Count, excluding submodules.
+        | 
+     1657 wires
+     4495 wire bits
+     1657 public wires
+     4495 public wire bits
+       27 ports
+      409 port bits
+     2502 cells
+      248   SB_CARRY
+      131   SB_DFF
+      215   SB_DFFE
+      142   SB_DFFESR
+        4   SB_DFFESS
+        5   SB_DFFSR
+     1753   SB_LUT4
+        4   SB_RAM40_4K
+
+=== picorv32_axi ===
+
+        +----------Local Count, excluding submodules.
+        | 
+       39 wires
+      487 wire bits
+       39 public wires
+      487 public wire bits
+       32 ports
+      384 port bits
+        2 submodules
+        1   $paramod$0a0805a467a394b96ee58a28e0ebdb06c51d206b\picorv32
+        1   picorv32_axi_adapter
+
+=== picorv32_axi_adapter ===
+
+        +----------Local Count, excluding submodules.
+        | 
+       37 wires
+      272 wire bits
+       37 public wires
+      272 public wire bits
+       26 ports
+      253 port bits
+       18 cells
+        1   SB_DFFE
+        3   SB_DFFESR
+       14   SB_LUT4
+
+=== design hierarchy ===
+
+        +----------Count including submodules.
+        | 
+     2520 picorv32_axi
+     2502 $paramod$0a0805a467a394b96ee58a28e0ebdb06c51d206b\picorv32
+       18 picorv32_axi_adapter
+
+        +----------Count including submodules.
+        | 
+     1733 wires
+     5254 wire bits
+     1733 public wires
+     5254 public wire bits
+       85 ports
+     1046 port bits
+        - memories
+        - memory bits
+        - processes
+     2520 cells
+      248   SB_CARRY
+      131   SB_DFF
+      216   SB_DFFE
+      145   SB_DFFESR
+        4   SB_DFFESS
+        5   SB_DFFSR
+     1767   SB_LUT4
+        4   SB_RAM40_4K
+        2 submodules
+        1   $paramod$0a0805a467a394b96ee58a28e0ebdb06c51d206b\picorv32
+        1   picorv32_axi_adapter
+

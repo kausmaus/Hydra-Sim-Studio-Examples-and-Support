@@ -1,0 +1,53 @@
+# hydra.yaml: PicoRV32 on Lattice iCE40 cells in Hydra Pro
+# Paths are relative to this file's folder.
+#
+# The CPU here is not picorv32.v. It is the netlist Yosys synthesized from it for an iCE40 HX
+# FPGA (synth.ys), plus Yosys's Verilog models of those cells, with their delays.
+sources:
+  - ./testbench.v                  # AXI memory, console, program loader; written in ps, like the cell models
+  - ./netlist/picorv32_ice40.v     # picorv32_axi after synthesis ("make synth" rebuilds it)
+  - ./cells/ice40_cells.v          # Yosys's iCE40 cell models, taken from its ice40/cells_sim.v
+
+defines:
+  SYNTH_TEST: true          # testbench.v: do not set the CPU's parameters (a netlist has none)
+  ICE40_HX: true            # device family of the delays: ICE40_HX, ICE40_LP or ICE40_U
+  TIMING: true              # cell delays and setup checks; slow, see README.md
+
+# TIMING needs Hydra Pro's gate-level engine, which runs the cells' delays (specify blocks).
+# Hydra Pro loads it itself, so no path is set here. Hydra Sim Studio does not include it:
+# there the run continues, but with no delays and no timing checks.
+
+# The testbench needs no SystemVerilog interpreter. Without it, a recorded run opens again in
+# about a second; with it, a run with delays is simulated again every time.
+svinterp_path: "off"
+
+timescale: 1ps/1ps          # the netlist has no `timescale of its own
+plusargs:
+  - firmware=firmware/hello.hex      # built from firmware/hello.S ("make firmware")
+  # - verbose                       # print each memory read and write
+
+# Simulation configuration
+#
+# Two regions are recorded:
+#   1. reset:    resetn is released at 1000 ns
+#   2. hello.S:  from the first instruction fetch at 1020 ns until "h" is printed at about 1285 ns
+# Each region is simulated one window at a time, as you step into it. A window takes up to about
+# 500 MB, and all of region 2 an estimated 5 to 13 GB: check the free disk space first.
+working_hierarchy: "testbench"   # top-level module
+time_unit: ns
+start_time: 980ns                # waveform start
+record_regions: 2
+record_start: [980ns, 1015ns]
+record_end:   [1010ns, 1295ns]   # the simulation stops at the last one, after "h"
+# All of hello.S, until ebreak stops the CPU at 4370 ns (far more: list single signals below first):
+# record_end:   [1010ns, 4380ns]
+max_sim_time: 0                  # no other time limit
+max_sim_cycles: 300              # cycles per window; with delays each ps at which a cell switches is one
+waveform_window_size: -1         # show the full window
+max_frozen_windows: 5
+
+# Only the CPU core is recorded, with all of its cells; not the testbench, the AXI memory or the
+# AXI adapter. The whole design is still simulated. For much smaller tracks, list single signals
+# instead, e.g. top.uut.picorv32_core.mem_addr, and raise max_sim_cycles to 2500.
+record_hierarchy:
+  - top.uut.picorv32_core

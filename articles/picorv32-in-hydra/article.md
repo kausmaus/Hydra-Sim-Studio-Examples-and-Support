@@ -2,6 +2,8 @@
 
 *Simulating the PicoRV32 RV32 core in Hydra Sim Studio, from the VS Code waveform to the command line*
 
+**Kaustav Guha**, R. R. Logic Systems India Pvt Ltd
+
 A RISC-V CPU prints a newline. In a console, that's one invisible character. In the hardware, it's an `sw` instruction, a memory handshake, an AXI write and a `$write` in the testbench, spread over dozens of nonblocking assignments.
 
 This article follows that one character through a real CPU, running real compiled firmware, without leaving VS Code. The tool is [Hydra Sim Studio](https://hydrasim.ai), a Verilog simulator built as an editor extension. It records every step the simulation kernel takes, so you can move through a run in both directions.
