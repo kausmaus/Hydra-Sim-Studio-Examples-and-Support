@@ -1,16 +1,20 @@
-# 106 timing violations, one cause: debugging a RISC-V reset at gate level
+# No Timing Violations, yet your processor wont boot !?
 
 *Following a badly timed reset through a synthesized PicoRV32 with Hydra Pro, down to a single lookup table*
 
 **Kaustav Guha**, R. R. Logic Systems India Pvt Ltd
 
-A RISC-V CPU comes out of reset and traps after four clock cycles. The log holds 106 setup violations, spread over the program counter, the decoder and the memory interface.
+The testbench releases the reset on the positive edge of the clock (period 10ns) despite the signal being essentially asynchronous. The test simulation with the firmware runs cleanly, perfect so far. It will also be reason for the hubris- what could go wrong? Release the same reset 1.2 ns earlier and the RISCV does not respond. The firmware is dead in its track despite there being no violations at all. Your timing may look clean and yet a RISC-V CPU comes out of reset and hangs. Face timing violations and see the CPU trap after four clock cycles not fetching an instruction or fights through the violations and the firmware runs through just fine. Investigating this reset release with rigour would make it clear where the pitfalls lay using Hydra AI/Claude Code agentic debug on a YoSys synthesized RISCV-RV32 netlist over the reset release's entire timing window on Hydra's MCP. 
 
-Release the same reset 1.2 ns earlier and the log is empty. No violations at all. This time the CPU never fetches an instruction.
+> A Note- The investigation outcomes is highly dependent on this particular implementation methodology presented here as an example. Only thing that can be generalized is the importance of reset, the verification approach and the readiness of Hydra Pro in serving as debug tool of choice when it comes to gate level simulations. 
 
-It looks like the reset logic is broken in two different ways. It isn't. This article sorts the violations into categories, shows that the CPU's reset is clean, and traces both failures to their actual cause.
+Our debug takes us through 106 setup violations uncovered by Hydra Pro gate level simulations. The collateral impact spread over the program counter, the decoder and the memory interface takes us closer to a better appreciation of the RISCV architecture.
 
-> **Tool used: Hydra Pro.** Everything here depends on simulating real cell delays and timing checks. That gate-level engine is part of Hydra Pro. It is not included in Hydra Sim Studio, the VS Code extension. Hydra Pro is available on request only, through [hydrasim.ai](https://hydrasim.ai).
+
+## The Suspect
+It looks like the reset logic is broken in different ways. It isn't. When sorting the violations into useful categories, it shows that the CPU's reset topology is clean, and traces both failures to their actual cause.
+
+> **Tool used: Hydra Pro.** Everything here depends on simulating real cell delays and timing checks. Gate-level engine is part of Hydra Pro. It is not included in Hydra Sim Studio, the VS Code extension. Hydra Pro is available on request only, through [hydrasim.ai](https://hydrasim.ai).
 
 ## The test case
 
@@ -35,17 +39,17 @@ Nothing else in the CPU or its netlist was touched.
 
 ## First question: is the reset clean?
 
-Before blaming the reset logic, check it with the release the test case ships with. Three results say it is clean:
+Before blaming the reset logic, check it with the release the testcase ships with. Three results say it is clean:
 
 1. **No violations.** Not one setup limit is broken, at any flip-flop, on any clock edge from reset to the end of the program.
 2. **Plenty of margin.** `resetn` feeds logic that reaches about 160 flip-flop pins. The slowest settles 1,685 ps after the release. The next clock edge is 10,000 ps away, so 8.3 ns are left over.
 3. **The tightest path is not a reset path.** The smallest margin in the whole run is 970 ps. It belongs to `mem_rdata_q`, a memory data register, because the test bench's memory answers on the falling edge and leaves only half a cycle.
 
-So every flip-flop is reset, and every one sees the release in the same cycle. The netlist needs just one thing from outside: `resetn` must rise at least about 1.7 ns before a clock edge.
+So every flip-flop is reset, and every one sees the release in the same cycle. The netlist needs just one thing from outside: `resetn` must rise at least about 1.7 ns before a clock edge and how did we find out?
 
 ## Sweeping the release
 
-Next, the release was moved through the clock cycle, closer and closer to the next edge.
+The release was moved through the clock cycle, closer and closer to the next edge.
 
 ![Program outcome and number of setup violations for reset releases from 2 ns to 0 ns before a clock edge](images/release-window-map.png)
 *The closer the release gets to the edge, the more reset paths are caught by it.*
@@ -138,7 +142,9 @@ It fell 185 ps *after* the clock edge. The enable of `mem_valid` fell 166 ps *be
 - `mem_valid` enable: 288 + 379 + 316 + 351 = **1,334 ps**
 - `mem_state` enable: 1,334 + 351 = **1,685 ps**
 
-Those two sums predict the failure window. A release between 1,334 and 1,685 ps before the edge puts the enables on opposite sides of it. In the sweep, the CPU hung at 1,680 ps and at 1,340 ps, and ran at 1,690 ps and at 1,330 ps.
+Those two sums predict the failure window. A release between 1,334 and 1,685 ps before the edge puts the enables on opposite sides of it. In the sweep, the CPU hung at 1,680 ps and at 1,340 ps, and ran at 1,690 ps and at 1,330 ps. This demonstrates how Hydra CLI MCP can serve as a perfect foil in triaging gate level issues that can be difficult to contextualize unless there is a deep understanding of the design. The waveform evidence with the precise context annotation can also corroborate the same 
+
+![Missed window to sample](images/waveform.png)
 
 ### Why was nothing reported?
 
@@ -169,7 +175,7 @@ The violation is real, so it has been left in place here. The CPU, the netlist a
 - **Group violations by arrival time, not by register.** 106 lines became one event.
 - **Ask which violations changed a value.** Here it was 4 out of 106.
 - **An empty log is not a pass.** The hang produced no violations. It took a recorded run to see one flip-flop out of step.
-- **RTL simulation can't show this.** Without delays, every register leaves reset on the same edge.
+- **RTL simulation can't show this.** Without delays, every register leaves reset on the same edge. Gate level simulation with Agentic AI Debug is indispensible in a verification/debug work flow. 
 
 ## Run it in Hydra Pro
 
