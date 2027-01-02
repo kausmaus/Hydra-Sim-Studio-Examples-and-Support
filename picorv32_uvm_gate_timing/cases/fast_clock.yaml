@@ -1,0 +1,96 @@
+# hydra.yaml - case fast_clock: a 5 ns clock, too fast for the netlist. Meant to fail.
+# Bit 31 of the next address settles 2 ps after the clock edge at 370 ns, so the CPU jumps to
+# 0x8000000c instead of 0x0000000c. With CLK_PERIOD_PS: 5500 the same test passes.
+# Another case: make case CASE=pass | wrong_result | fast_clock
+# Paths are relative to this folder. See README.md for what each test shows.
+#
+# Needs Hydra's 4-state, SystemVerilog and gate-level add-ons, and Selective Recording (premium)
+# for record_hierarchy. In VS Code, Hydra loads them itself.
+
+sources:
+  - ./tb_top.sv                    # includes uvm_pkg/, pico_ifs.svh and pico_gate_pkg.svh
+  - ./netlist/picorv32_ice40.v     # picorv32_axi after synthesis ("make synth" rebuilds it)
+  - ./cells/ice40_cells.v          # Yosys's iCE40 cell models, with delays and timing checks
+
+defines:
+  TIMING: true              # cell delays and timing checks; without it the timing monitor fails the test
+  ICE40_HX: true            # device family of the delays: ICE40_HX, ICE40_LP or ICE40_U
+  CLK_PERIOD_PS: 5000       # clock period, default 10000
+  # GATE_IN_DELAY_PS: 1000  # the CPU's inputs change this long after the clock edge
+
+timescale: 1ps/1ps          # the netlist has no `timescale of its own
+
+# Pick the test here. Other knobs (all optional):
+#   min_latency=N / max_latency=N   AXI wait states the UVM slave inserts
+#   n_rand=N                        random instructions in gate_instr_stream_test (default 10)
+#   inject_bug / inject_bug=N       corrupt an item on its way to the CPU (plain: the first ADD)
+#   output_setup_ps=N               the CPU's outputs must settle this long before the clock edge (default 500)
+#   max_cycles=N                    give up after N clock cycles without a trap
+#   UVM_VERBOSITY=UVM_HIGH          also log every refetch and every AXI store
+plusargs:
+  - UVM_TESTNAME=gate_hello_test
+  # - UVM_TESTNAME=gate_instr_stream_test
+  # - UVM_TESTNAME=gate_irq_test
+
+working_hierarchy: "tb_top"
+time_unit: ns
+start_time: 0
+
+# The whole test is simulated; three short regions are recorded (5 ns clock, reset released at 101 ns):
+#   1. the release of reset and the first fetch
+#   2. the late bit at 370 ns and the fetch from the wrong address at 380 ns
+#   3. the end of the run, with the UVM report: 3 errors
+record_regions: 3
+record_start: [90ns, 360ns, 455ns]
+record_end:   [130ns, 392ns]
+max_sim_time: 0          # no time limit: the test ends itself ($finish after the UVM report)
+max_sim_cycles: 20000    # per window; with delays, each ps at which a cell switches is a cycle
+waveform_window_size: -1
+
+# The UVM interfaces (with their transactions) and a few of the CPU's registers. Add signals of
+# tb_top.uut.picorv32_core to look inside the netlist; the whole core makes a large recording.
+record_hierarchy:
+  - tb_top.clk
+  - tb_top.resetn
+  - tb_top.axi
+  - tb_top.irqs
+  - tb_top.trc
+  - tb_top.tim
+  - tb_top.cpu_pc
+  - tb_top.cpu_state
+  # the flip-flop of bit 31 of the next address: D is late, Q is the wrong bit
+  - tb_top.uut.picorv32_core.reg_next_pc_SB_DFFESR_Q
+  # the cells of the late path, from that flip-flop's D back to where it starts: 3 lookup tables,
+  # the 27 carry cells of the next-address adder, and a flip-flop of the decoded jump offset.
+  # The names come from Yosys: after "make synth" they may differ.
+  - "tb_top.uut.picorv32_core.reg_next_pc_SB_DFFESR_Q_D_SB_LUT4_O"
+  - "tb_top.uut.picorv32_core.reg_next_pc_SB_DFFESR_Q_18_D_SB_LUT4_O_I2_SB_LUT4_O_1_I2_SB_LUT4_O_I3_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_LUT4_I3_O_SB_LUT4_I2"
+  - "tb_top.uut.picorv32_core.reg_next_pc_SB_DFFESR_Q_18_D_SB_LUT4_O_I2_SB_LUT4_O_1_I2_SB_LUT4_O_I3_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_LUT4_I3"
+  - "tb_top.uut.picorv32_core.reg_next_pc_SB_DFFESR_Q_18_D_SB_LUT4_O_I2_SB_LUT4_O_1_I2_SB_LUT4_O_I3_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI"
+  - "tb_top.uut.picorv32_core.reg_next_pc_SB_DFFESR_Q_18_D_SB_LUT4_O_I2_SB_LUT4_O_1_I2_SB_LUT4_O_I3_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI"
+  - "tb_top.uut.picorv32_core.reg_next_pc_SB_DFFESR_Q_18_D_SB_LUT4_O_I2_SB_LUT4_O_1_I2_SB_LUT4_O_I3_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI"
+  - "tb_top.uut.picorv32_core.reg_next_pc_SB_DFFESR_Q_18_D_SB_LUT4_O_I2_SB_LUT4_O_1_I2_SB_LUT4_O_I3_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI"
+  - "tb_top.uut.picorv32_core.reg_next_pc_SB_DFFESR_Q_18_D_SB_LUT4_O_I2_SB_LUT4_O_1_I2_SB_LUT4_O_I3_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI"
+  - "tb_top.uut.picorv32_core.reg_next_pc_SB_DFFESR_Q_18_D_SB_LUT4_O_I2_SB_LUT4_O_1_I2_SB_LUT4_O_I3_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI"
+  - "tb_top.uut.picorv32_core.reg_next_pc_SB_DFFESR_Q_18_D_SB_LUT4_O_I2_SB_LUT4_O_1_I2_SB_LUT4_O_I3_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI"
+  - "tb_top.uut.picorv32_core.reg_next_pc_SB_DFFESR_Q_18_D_SB_LUT4_O_I2_SB_LUT4_O_1_I2_SB_LUT4_O_I3_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI"
+  - "tb_top.uut.picorv32_core.reg_next_pc_SB_DFFESR_Q_18_D_SB_LUT4_O_I2_SB_LUT4_O_1_I2_SB_LUT4_O_I3_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI"
+  - "tb_top.uut.picorv32_core.reg_next_pc_SB_DFFESR_Q_18_D_SB_LUT4_O_I2_SB_LUT4_O_1_I2_SB_LUT4_O_I3_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI"
+  - "tb_top.uut.picorv32_core.reg_next_pc_SB_DFFESR_Q_18_D_SB_LUT4_O_I2_SB_LUT4_O_1_I2_SB_LUT4_O_I3_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI"
+  - "tb_top.uut.picorv32_core.reg_next_pc_SB_DFFESR_Q_18_D_SB_LUT4_O_I2_SB_LUT4_O_1_I2_SB_LUT4_O_I3_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI"
+  - "tb_top.uut.picorv32_core.reg_next_pc_SB_DFFESR_Q_18_D_SB_LUT4_O_I2_SB_LUT4_O_1_I2_SB_LUT4_O_I3_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI"
+  - "tb_top.uut.picorv32_core.reg_next_pc_SB_DFFESR_Q_18_D_SB_LUT4_O_I2_SB_LUT4_O_1_I2_SB_LUT4_O_I3_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI"
+  - "tb_top.uut.picorv32_core.reg_next_pc_SB_DFFESR_Q_18_D_SB_LUT4_O_I2_SB_LUT4_O_1_I2_SB_LUT4_O_I3_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI"
+  - "tb_top.uut.picorv32_core.reg_next_pc_SB_DFFESR_Q_18_D_SB_LUT4_O_I2_SB_LUT4_O_1_I2_SB_LUT4_O_I3_SB_CARRY_CI_CO_SB_CARRY_CI_CO_SB_CARRY_CI"
+  - "tb_top.uut.picorv32_core.reg_next_pc_SB_DFFESR_Q_18_D_SB_LUT4_O_I2_SB_LUT4_O_1_I2_SB_LUT4_O_I3_SB_CARRY_CI_CO_SB_CARRY_CI"
+  - "tb_top.uut.picorv32_core.reg_next_pc_SB_DFFESR_Q_18_D_SB_LUT4_O_I2_SB_LUT4_O_1_I2_SB_LUT4_O_I3_SB_CARRY_CI"
+  - "tb_top.uut.picorv32_core.reg_next_pc_SB_DFFESR_Q_18_D_SB_LUT4_O_I2_SB_LUT4_O_1_I2_SB_LUT4_O_I3_SB_CARRY_CO"
+  - "tb_top.uut.picorv32_core.reg_next_pc_SB_DFFESR_Q_18_D_SB_LUT4_O_I2_SB_LUT4_O_1_I2_SB_LUT4_O_I3_SB_CARRY_CO_CI_SB_CARRY_CO"
+  - "tb_top.uut.picorv32_core.reg_next_pc_SB_DFFESR_Q_18_D_SB_LUT4_O_I2_SB_LUT4_O_1_I2_SB_LUT4_O_I3_SB_CARRY_CO_CI_SB_CARRY_CO_CI_SB_CARRY_CO"
+  - "tb_top.uut.picorv32_core.reg_next_pc_SB_DFFESR_Q_18_D_SB_LUT4_O_I2_SB_LUT4_O_1_I2_SB_LUT4_O_I3_SB_CARRY_CO_CI_SB_CARRY_CO_CI_SB_CARRY_CO_CI_SB_CARRY_CO"
+  - "tb_top.uut.picorv32_core.reg_next_pc_SB_DFFESR_Q_18_D_SB_LUT4_O_I2_SB_LUT4_O_1_I2_SB_LUT4_O_I3_SB_CARRY_CO_CI_SB_CARRY_CO_CI_SB_CARRY_CO_CI_SB_CARRY_CO_CI_SB_CARRY_CO"
+  - "tb_top.uut.picorv32_core.reg_next_pc_SB_DFFESR_Q_18_D_SB_LUT4_O_I2_SB_LUT4_O_1_I2_SB_LUT4_O_I3_SB_CARRY_CO_CI_SB_CARRY_CO_CI_SB_CARRY_CO_CI_SB_CARRY_CO_CI_SB_CARRY_CO_CI_SB_CARRY_CO"
+  - "tb_top.uut.picorv32_core.reg_next_pc_SB_DFFESR_Q_18_D_SB_LUT4_O_I2_SB_LUT4_O_1_I2_SB_LUT4_O_I3_SB_CARRY_CO_CI_SB_CARRY_CO_CI_SB_CARRY_CO_CI_SB_CARRY_CO_CI_SB_CARRY_CO_CI_SB_CARRY_CO_CI_SB_CARRY_CO"
+  - "tb_top.uut.picorv32_core.reg_next_pc_SB_DFFESR_Q_18_D_SB_LUT4_O_I2_SB_LUT4_O_1_I2_SB_LUT4_O_I3_SB_CARRY_CO_CI_SB_CARRY_CO_CI_SB_CARRY_CO_CI_SB_CARRY_CO_CI_SB_CARRY_CO_CI_SB_CARRY_CO_CI_SB_CARRY_CO_CI_SB_CARRY_CO"
+  - "tb_top.uut.picorv32_core.reg_next_pc_SB_DFFESR_Q_18_D_SB_LUT4_O_I2_SB_LUT4_O_1_I2_SB_LUT4_O_I3_SB_CARRY_CO_CI_SB_CARRY_CO_CI_SB_CARRY_CO_CI_SB_CARRY_CO_CI_SB_CARRY_CO_CI_SB_CARRY_CO_CI_SB_CARRY_CO_CI_SB_CARRY_CO_CI_SB_CARRY_CO"
+  - "tb_top.uut.picorv32_core.decoded_imm_j_SB_DFFE_Q_16"
