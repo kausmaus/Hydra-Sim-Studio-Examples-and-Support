@@ -163,7 +163,7 @@ Three things helped most:
 
 - **Scope:** one small CPU on one Mac, with both faults known in advance, also to Claude Code. Engineer hours were not measured, and no other simulator was compared. The view of common practice rests on the three accounts cited here, not on a survey.
 - **Delays:** the netlist has cell delays only. Real FPGA wiring adds more, so 5,023 ps is not a speed rating.
-- **Recording:** the signals and times of interest are chosen before the run, so a new failure can take several runs. An attempt to record the whole CPU core was stopped unfinished after 5 minutes.
+- **Recording:** the signals and times of interest are chosen before the run, so a new failure can take several runs.
 - **Reload:** a UVM run that has reached its end is simulated again, not reloaded.
 
 ## Reproduce it
