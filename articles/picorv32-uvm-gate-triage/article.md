@@ -6,7 +6,7 @@ Functional and gate-level failures are often debugged apart, for good practical 
 
 Two different failures of a picorv32 CPU were traced to one cause each this way. UVM said which operation failed. Gate-level tracing then followed the failing bit back to its source: the testbench in one case, and a slow path through 31 cells in the other.
 
-The debugging itself was carried out by Claude Code, Anthropic’s AI coding agent, through the Hydra Debug Skill add-on. Working on the project open in VS Code, it ran the simulations, read the signals and transactions, traced the failing bits, and captured the waveforms shown here.
+The debugging itself was carried out by Claude Code, Anthropic’s AI coding agent, through the Hydra Debug Skill add-on. Working on the project open in VS Code, it ran the simulations, read the signals and transactions, traced the failing bits, and captured the waveforms shown here. The annotations on them, such as the titles, notes, signal labels and time markers, are made possible by the Waveform feature of Hydra Pro.
 
 | Failure | What the test reported | Cause found |
 |---|---|---|
