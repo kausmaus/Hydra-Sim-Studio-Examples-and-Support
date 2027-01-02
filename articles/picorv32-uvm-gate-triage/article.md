@@ -1,6 +1,6 @@
 # Triaging gate-level and UVM failures together with Hydra Pro: a picorv32 use case
 
-**Kaustav Guha**, R. R. Logic Systems Ltd
+**Kaustav Guha**, R. R. Logic Systems India Pvt Ltd
 
 Functional and gate-level failures are often debugged apart, for good practical reasons: gate-level runs are slow, come late in a project, and lose some of the signals that a UVM bench relies on. In this use case the two are debugged together in Hydra Pro, with the UVM transactions and the timed gates side by side.
 
